@@ -9,3 +9,6 @@ htmlcov/
 .env
 .streamlit/secrets.toml
 .DS_Store
+*.egg-info/
+build/
+dist/
