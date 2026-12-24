@@ -10,7 +10,7 @@ and presents useful insights through visualizations and downloadable reports.
 
 ## Milestones
 
-### M1 — Project Foundation
+### M1 - Project Foundation
 - [x] Project structure
 - [x] Python environment and dependencies
 - [x] Configuration management
@@ -20,37 +20,37 @@ and presents useful insights through visualizations and downloadable reports.
 - [x] Ruff configuration
 - [x] Initial application verification
 
-### M2 — GitHub API Integration
-- [ ] GitHub API client
-- [ ] Repository URL validation
-- [ ] Repository metadata retrieval
-- [ ] Optional token authentication
-- [ ] API error handling
-- [ ] API integration tests
+### M2 - GitHub API Integration
+- [x] GitHub API client
+- [x] Repository URL validation
+- [x] Repository metadata retrieval
+- [x] Optional token authentication
+- [x] API error handling
+- [x] API integration tests
 
-### M3 — Repository Analytics
+### M3 - Repository Analytics
 - [ ] Repository overview
 - [ ] Programming language distribution
 - [ ] Repository statistics
 
-### M4 — Development Analytics
+### M4 - Development Analytics
 - [ ] Commit history
 - [ ] Contributor analytics
 - [ ] Activity trends
 
-### M5 — Repository Insights
+### M5 - Repository Insights
 - [ ] Issues analytics
 - [ ] Pull request analytics
 - [ ] Repository explorer
 - [ ] README preview
 
-### M6 — Reports and UI
+### M6 - Reports and UI
 - [ ] Interactive dashboard polish
 - [ ] CSV exports
 - [ ] JSON exports
 - [ ] Report generation
 
-### M7 — Finalization
+### M7 - Finalization
 - [ ] Full test suite
 - [ ] Code quality checks
 - [ ] Documentation

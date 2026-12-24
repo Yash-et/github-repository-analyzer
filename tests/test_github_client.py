@@ -1,0 +1,139 @@
+from unittest.mock import Mock
+
+import pytest
+import requests
+
+from src.api.github_client import (
+    GitHubAPIError,
+    GitHubAuthenticationError,
+    GitHubClient,
+    RateLimitExceededError,
+    RepositoryNotFoundError,
+)
+
+
+def make_response(
+    status_code=200,
+    data=None,
+    headers=None,
+    text="",
+):
+    response = Mock()
+    response.status_code = status_code
+    response.ok = 200 <= status_code < 400
+    response.headers = headers or {}
+    response.text = text
+    response.json.return_value = data or {
+        "full_name": "owner/repo",
+        "stargazers_count": 100,
+    }
+    return response
+
+
+def test_get_repository_success():
+    session = Mock()
+    session.get.return_value = make_response()
+
+    client = GitHubClient(session=session)
+
+    result = client.get_repository("owner", "repo")
+
+    assert result["full_name"] == "owner/repo"
+
+    session.get.assert_called_once_with(
+        "https://api.github.com/repos/owner/repo",
+        headers=client.headers,
+        timeout=15,
+    )
+
+
+def test_token_authentication():
+    client = GitHubClient(token="test-token")
+
+    assert client.headers["Authorization"] == "Bearer test-token"
+
+
+def test_public_access_without_token():
+    client = GitHubClient()
+
+    assert "Authorization" not in client.headers
+
+
+def test_repository_not_found():
+    session = Mock()
+    session.get.return_value = make_response(404)
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(RepositoryNotFoundError):
+        client.get_repository("owner", "missing")
+
+
+def test_authentication_error():
+    session = Mock()
+    session.get.return_value = make_response(401)
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAuthenticationError):
+        client.get_repository("owner", "repo")
+
+
+def test_rate_limit_error():
+    session = Mock()
+    session.get.return_value = make_response(
+        403,
+        headers={"X-RateLimit-Remaining": "0"},
+    )
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(RateLimitExceededError):
+        client.get_repository("owner", "repo")
+
+
+def test_generic_forbidden_error():
+    session = Mock()
+    session.get.return_value = make_response(403)
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError):
+        client.get_repository("owner", "repo")
+
+
+def test_server_error():
+    session = Mock()
+    session.get.return_value = make_response(500)
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError):
+        client.get_repository("owner", "repo")
+
+
+def test_request_timeout():
+    session = Mock()
+    session.get.side_effect = requests.Timeout
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="timed out"):
+        client.get_repository("owner", "repo")
+
+
+def test_connection_error():
+    session = Mock()
+    session.get.side_effect = requests.ConnectionError
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Unable to connect"):
+        client.get_repository("owner", "repo")
+
+
+def test_invalid_repository_arguments():
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        client.get_repository("", "repo")
