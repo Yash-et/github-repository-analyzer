@@ -1,0 +1,14 @@
+Metadata-Version: 2.4
+Name: github-repository-analyzer
+Version: 1.0.0
+Summary: An interactive dashboard for analyzing GitHub repositories.
+Requires-Python: >=3.11
+Requires-Dist: streamlit
+Requires-Dist: pandas
+Requires-Dist: plotly
+Requires-Dist: requests
+Requires-Dist: python-dotenv
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+Requires-Dist: pytest-cov; extra == "dev"
+Requires-Dist: ruff; extra == "dev"

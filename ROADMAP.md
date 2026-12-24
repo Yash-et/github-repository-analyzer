@@ -1,0 +1,62 @@
+
+# Development Roadmap
+
+## Project: GitHub Repository Analyzer
+
+## Objective
+
+Build an interactive dashboard that analyzes public GitHub repositories
+and presents useful insights through visualizations and downloadable reports.
+
+## Milestones
+
+### M1 — Project Foundation
+- [x] Project structure
+- [x] Python environment and dependencies
+- [x] Configuration management
+- [x] Initial Streamlit interface
+- [x] Configuration tests
+- [x] Application tests
+- [x] Ruff configuration
+- [x] Initial application verification
+
+### M2 — GitHub API Integration
+- [ ] GitHub API client
+- [ ] Repository URL validation
+- [ ] Repository metadata retrieval
+- [ ] Optional token authentication
+- [ ] API error handling
+- [ ] API integration tests
+
+### M3 — Repository Analytics
+- [ ] Repository overview
+- [ ] Programming language distribution
+- [ ] Repository statistics
+
+### M4 — Development Analytics
+- [ ] Commit history
+- [ ] Contributor analytics
+- [ ] Activity trends
+
+### M5 — Repository Insights
+- [ ] Issues analytics
+- [ ] Pull request analytics
+- [ ] Repository explorer
+- [ ] README preview
+
+### M6 — Reports and UI
+- [ ] Interactive dashboard polish
+- [ ] CSV exports
+- [ ] JSON exports
+- [ ] Report generation
+
+### M7 — Finalization
+- [ ] Full test suite
+- [ ] Code quality checks
+- [ ] Documentation
+- [ ] Final regression testing
+- [ ] GitHub release v1.0.0
+
+## Current Status
+
+M1 completed. M2 pending.
