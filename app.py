@@ -1,5 +1,12 @@
+import plotly.express as px
 import streamlit as st
 
+from src.analytics.language import (
+    calculate_language_distribution,
+    calculate_total_language_bytes,
+    get_primary_language,
+)
+from src.analytics.repository import analyze_repository_languages
 from src.api.github_client import (
     GitHubAPIError,
     GitHubAuthenticationError,
@@ -18,7 +25,10 @@ st.set_page_config(
 )
 
 
-def display_repository(data: dict) -> None:
+def display_repository(
+    data: dict,
+    languages: dict[str, int],
+) -> None:
     st.success(f"Successfully analyzed {data['full_name']}")
 
     st.subheader(data.get("name", "Repository"))
@@ -36,6 +46,8 @@ def display_repository(data: dict) -> None:
 
     st.divider()
 
+    st.subheader("Repository Overview")
+
     details_col1, details_col2 = st.columns(2)
 
     with details_col1:
@@ -43,7 +55,9 @@ def display_repository(data: dict) -> None:
         st.write(f"Owner: {data.get('owner', {}).get('login', 'Unknown')}")
         st.write(f"Default branch: {data.get('default_branch', 'Unknown')}")
         st.write(f"Visibility: {data.get('visibility', 'Unknown')}")
-        st.write(f"Language: {data.get('language') or 'Not specified'}")
+        st.write(
+            f"Primary language: {get_primary_language(languages) or 'Not specified'}"
+        )
 
     with details_col2:
         st.markdown("**Repository Information**")
@@ -51,6 +65,73 @@ def display_repository(data: dict) -> None:
         st.write(f"Last updated: {data.get('updated_at', 'Unknown')}")
         st.write(f"License: {(data.get('license') or {}).get('name', 'Not specified')}")
         st.write(f"Archived: {'Yes' if data.get('archived') else 'No'}")
+        st.write(f"Repository size: {data.get('size', 0):,} KB")
+
+    st.divider()
+
+    st.subheader("Programming Language Analytics")
+
+    distribution = calculate_language_distribution(languages)
+    total_bytes = calculate_total_language_bytes(languages)
+
+    if not distribution:
+        st.info("No programming language statistics available.")
+        return
+
+    language_col1, language_col2 = st.columns(2)
+
+    language_col1.metric("Languages Detected", len(distribution))
+    language_col2.metric(
+        "Total Language Bytes",
+        f"{total_bytes:,}",
+    )
+
+    chart_col1, chart_col2 = st.columns(2)
+
+    with chart_col1:
+        st.markdown("**Language Distribution**")
+
+        pie_chart = px.pie(
+            distribution,
+            names="language",
+            values="bytes",
+            hole=0.45,
+        )
+
+        pie_chart.update_traces(
+            textinfo="percent+label",
+        )
+
+        st.plotly_chart(
+            pie_chart,
+            use_container_width=True,
+        )
+
+    with chart_col2:
+        st.markdown("**Language Composition**")
+
+        bar_chart = px.bar(
+            distribution,
+            x="language",
+            y="percentage",
+            labels={
+                "language": "Programming Language",
+                "percentage": "Percentage (%)",
+            },
+        )
+
+        st.plotly_chart(
+            bar_chart,
+            use_container_width=True,
+        )
+
+    st.markdown("**Language Breakdown**")
+
+    st.dataframe(
+        distribution,
+        use_container_width=True,
+        hide_index=True,
+    )
 
 
 def main() -> None:
@@ -86,17 +167,23 @@ def main() -> None:
         "GitHub Repository URL",
         placeholder="https://github.com/owner/repository",
     )
-    st.session_state.pop("repository_data", None)
+
     if st.button(
         "Analyze Repository",
         type="primary",
         disabled=not repository_url.strip(),
     ):
+        st.session_state.pop("repository_data", None)
+        st.session_state.pop("repository_languages", None)
+
         try:
-            with st.spinner("Fetching repository information..."):
+            with st.spinner("Analyzing repository..."):
                 repository_data = analyze_repository(repository_url)
 
+                language_data = analyze_repository_languages(repository_url)
+
             st.session_state["repository_data"] = repository_data
+            st.session_state["repository_languages"] = language_data
 
         except InvalidRepositoryURLError as exc:
             st.error(str(exc))
@@ -114,9 +201,16 @@ def main() -> None:
             st.error(str(exc))
 
     repository_data = st.session_state.get("repository_data")
+    repository_languages = st.session_state.get(
+        "repository_languages",
+        {},
+    )
 
     if repository_data:
-        display_repository(repository_data)
+        display_repository(
+            repository_data,
+            repository_languages,
+        )
 
 
 if __name__ == "__main__":

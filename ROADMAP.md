@@ -29,9 +29,9 @@ and presents useful insights through visualizations and downloadable reports.
 - [x] API integration tests
 
 ### M3 - Repository Analytics
-- [ ] Repository overview
-- [ ] Programming language distribution
-- [ ] Repository statistics
+- [x] Repository overview
+- [x] Programming language distribution
+- [x] Repository statistics
 
 ### M4 - Development Analytics
 - [ ] Commit history
@@ -59,4 +59,7 @@ and presents useful insights through visualizations and downloadable reports.
 
 ## Current Status
 
-M1 completed. M2 pending.
+M1 completed.
+M2 completed.
+M3 completed.
+M4 pending.

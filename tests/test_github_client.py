@@ -23,10 +23,14 @@ def make_response(
     response.ok = 200 <= status_code < 400
     response.headers = headers or {}
     response.text = text
-    response.json.return_value = data or {
-        "full_name": "owner/repo",
-        "stargazers_count": 100,
-    }
+    response.json.return_value = (
+        data
+        if data is not None
+        else {
+            "full_name": "owner/repo",
+            "stargazers_count": 100,
+        }
+    )
     return response
 
 
@@ -137,3 +141,64 @@ def test_invalid_repository_arguments():
 
     with pytest.raises(ValueError):
         client.get_repository("", "repo")
+
+
+def test_get_languages_success():
+    session = Mock()
+    response = make_response(
+        data={
+            "Python": 8000,
+            "JavaScript": 2000,
+        }
+    )
+    session.get.return_value = response
+
+    client = GitHubClient(session=session)
+
+    result = client.get_languages("owner", "repo")
+
+    assert result == {
+        "Python": 8000,
+        "JavaScript": 2000,
+    }
+
+    session.get.assert_called_once()
+
+
+def test_get_languages_empty_repository():
+    session = Mock()
+    session.get.return_value = make_response(data={})
+
+    client = GitHubClient(session=session)
+
+    assert client.get_languages("owner", "repo") == {}
+
+
+def test_get_languages_invalid_response():
+    session = Mock()
+    session.get.return_value = make_response(data=[])
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError):
+        client.get_languages("owner", "repo")
+
+
+def test_get_languages_invalid_byte_count():
+    session = Mock()
+    session.get.return_value = make_response(data={"Python": -100})
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError):
+        client.get_languages("owner", "repo")
+
+
+def test_get_languages_timeout():
+    session = Mock()
+    session.get.side_effect = requests.Timeout
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="timed out"):
+        client.get_languages("owner", "repo")
