@@ -28,6 +28,10 @@ from src.api.github_client import (
 from src.api.repository_service import analyze_repository
 from src.api.repository_url import InvalidRepositoryURLError
 from src.core.config import settings
+from src.reports.generator import (
+    generate_csv_report,
+    generate_json_report,
+)
 
 st.set_page_config(
     page_title="GitHub Repository Analyzer",
@@ -256,6 +260,69 @@ def display_repository(
     pr_col2.metric("Open PRs", pull_requests["open"])
     pr_col3.metric("Closed PRs", pull_requests["closed"])
     pr_col4.metric("Merged PRs", pull_requests["merged"])
+
+    # M6: Report Downloads
+    st.divider()
+    st.subheader("Download Reports")
+    st.caption(
+        "Reports contain the data retrieved during this analysis. "
+        "Commit, contributor, issue, and pull request records are subject "
+        "to GitHub API pagination limits."
+    )
+    repository_name = data.get("name", "repository")
+
+    report_data = {
+        "repository": data,
+        "languages": languages,
+        "commits": commits,
+        "contributors": contributors,
+        "issues": issues,
+        "pull_requests": pull_requests,
+    }
+
+    json_report = generate_json_report(report_data)
+
+    st.download_button(
+        label="Download Complete JSON Report",
+        data=json_report,
+        file_name=f"{repository_name}_analysis.json",
+        mime="application/json",
+        key="download_json_report",
+    )
+
+    language_records = [
+        {"language": name, "bytes": count}
+        for name, count in languages.items()
+    ]
+
+    csv_reports = {
+        "Languages": language_records,
+        "Commits": commits,
+        "Contributors": contributors,
+        "Issues": issues.get("issues", []),
+        "Pull Requests": pull_requests.get("pull_requests", []),
+    }
+
+    csv_columns = st.columns(3)
+
+    for index, (report_name, records) in enumerate(csv_reports.items()):
+        with csv_columns[index % 3]:
+            st.download_button(
+                label=f"Download {report_name} CSV",
+                data=generate_csv_report(records),
+                file_name=(
+                    f"{repository_name}_{report_name.lower().replace(' ', '_')}.csv"
+                ),
+                mime="text/csv",
+                disabled=not records,
+                key=f"download_{report_name.lower().replace(' ', '_')}_csv",
+            )
+            
+    st.info (
+        "Available exports: one complete JSON report and five CSV reports "
+        "covering repository languages, commits, contributors, issues, "
+        "and pull requests."
+    )
 
 
 def display_repository_explorer(
