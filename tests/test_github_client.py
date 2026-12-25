@@ -4,6 +4,7 @@ import pytest
 import requests
 
 from src.api.github_client import (
+    MAX_ANALYTICS_PAGES,
     GitHubAPIError,
     GitHubAuthenticationError,
     GitHubClient,
@@ -202,3 +203,216 @@ def test_get_languages_timeout():
 
     with pytest.raises(GitHubAPIError, match="timed out"):
         client.get_languages("owner", "repo")
+
+def make_commit(sha):
+    return {
+        "sha": sha,
+        "commit": {
+            "message": f"Commit {sha}",
+            "author": {
+                "name": "Test Author",
+                "date": "2026-12-25T10:00:00Z",
+            },
+        },
+        "author": {
+            "login": "test-user",
+        },
+    }
+
+
+def test_get_commits_success():
+    session = Mock()
+    session.get.return_value = make_response(
+        data=[make_commit("abc123"), make_commit("def456")]
+    )
+
+    client = GitHubClient(session=session)
+
+    result = client.get_commits("owner", "repo")
+
+    assert len(result) == 2
+    assert result[0]["sha"] == "abc123"
+    assert result[1]["sha"] == "def456"
+
+    session.get.assert_called_once_with(
+        "https://api.github.com/repos/owner/repo/commits",
+        headers=client.headers,
+        timeout=15,
+        params={"per_page": 100, "page": 1},
+    )
+
+
+def test_get_commits_pagination():
+    session = Mock()
+
+    first_page = [make_commit(f"commit-{i}") for i in range(100)]
+    second_page = [make_commit("commit-100")]
+
+    session.get.side_effect = [
+        make_response(data=first_page),
+        make_response(data=second_page),
+    ]
+
+    client = GitHubClient(session=session)
+
+    result = client.get_commits("owner", "repo")
+
+    assert len(result) == 101
+    assert session.get.call_count == 2
+
+
+def test_get_commits_stops_at_page_limit():
+    session = Mock()
+    session.get.return_value = make_response(
+        data=[make_commit("abc123")]
+    )
+
+    client = GitHubClient(session=session)
+
+    result = client.get_commits(
+        "owner",
+        "repo",
+        max_pages=MAX_ANALYTICS_PAGES,
+    )
+
+    assert len(result) == 1
+    assert session.get.call_count == 1
+
+
+def test_get_commits_empty_history():
+    session = Mock()
+    session.get.return_value = make_response(data=[])
+
+    client = GitHubClient(session=session)
+
+    assert client.get_commits("owner", "repo") == []
+
+
+def test_get_commits_invalid_response():
+    session = Mock()
+    session.get.return_value = make_response(data={})
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Unexpected commit response"):
+        client.get_commits("owner", "repo")
+
+
+def test_get_commits_invalid_commit_entry():
+    session = Mock()
+    session.get.return_value = make_response(data=["invalid"])
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Invalid commit data"):
+        client.get_commits("owner", "repo")
+
+
+def test_get_commits_invalid_page_limit():
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        client.get_commits("owner", "repo", max_pages=0)
+
+    with pytest.raises(ValueError):
+        client.get_commits(
+            "owner",
+            "repo",
+            max_pages=MAX_ANALYTICS_PAGES + 1,
+        )
+
+
+def test_get_commits_invalid_arguments():
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        client.get_commits("", "repo")
+
+
+def make_contributor(login, contributions):
+    return {
+        "login": login,
+        "contributions": contributions,
+        "avatar_url": f"https://github.com/{login}.png",
+        "html_url": f"https://github.com/{login}",
+    }
+
+
+def test_get_contributors_success():
+    session = Mock()
+    session.get.return_value = make_response(
+        data=[
+            make_contributor("alice", 80),
+            make_contributor("bob", 20),
+        ]
+    )
+
+    client = GitHubClient(session=session)
+
+    result = client.get_contributors("owner", "repo")
+
+    assert len(result) == 2
+    assert result[0]["login"] == "alice"
+    assert result[1]["contributions"] == 20
+    assert session.get.call_count == 1
+
+
+def test_get_contributors_pagination():
+    session = Mock()
+
+    first_page = [
+        make_contributor(f"user-{i}", 10)
+        for i in range(100)
+    ]
+    second_page = [make_contributor("last-user", 5)]
+
+    session.get.side_effect = [
+        make_response(data=first_page),
+        make_response(data=second_page),
+    ]
+
+    client = GitHubClient(session=session)
+
+    result = client.get_contributors("owner", "repo")
+
+    assert len(result) == 101
+    assert session.get.call_count == 2
+
+
+def test_get_contributors_empty():
+    session = Mock()
+    session.get.return_value = make_response(data=[])
+
+    client = GitHubClient(session=session)
+
+    assert client.get_contributors("owner", "repo") == []
+
+
+def test_get_contributors_invalid_response():
+    session = Mock()
+    session.get.return_value = make_response(data={})
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Unexpected contributor response"):
+        client.get_contributors("owner", "repo")
+
+
+def test_get_contributors_invalid_entry():
+    session = Mock()
+    session.get.return_value = make_response(data=["invalid"])
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Invalid contributor data"):
+        client.get_contributors("owner", "repo")
+
+
+def test_get_contributors_invalid_arguments():
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        client.get_contributors("", "repo")
+
+    with pytest.raises(ValueError):
+        client.get_contributors("owner", "repo", max_pages=0)

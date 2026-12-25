@@ -1,6 +1,13 @@
+
 import plotly.express as px
 import streamlit as st
 
+from src.analytics.commits import analyze_commit_activity
+from src.analytics.contributors import analyze_contributors
+from src.analytics.development import (
+    analyze_repository_commits,
+    analyze_repository_contributors,
+)
 from src.analytics.language import (
     calculate_language_distribution,
     calculate_total_language_bytes,
@@ -28,24 +35,21 @@ st.set_page_config(
 def display_repository(
     data: dict,
     languages: dict[str, int],
+    commits: list[dict],
+    contributors: list[dict],
 ) -> None:
     st.success(f"Successfully analyzed {data['full_name']}")
-
     st.subheader(data.get("name", "Repository"))
-
     st.write(data.get("description") or "No description available.")
-
     st.markdown(f"[View repository on GitHub]({data['html_url']})")
 
     col1, col2, col3, col4 = st.columns(4)
-
     col1.metric("Stars", f"{data.get('stargazers_count', 0):,}")
     col2.metric("Forks", f"{data.get('forks_count', 0):,}")
     col3.metric("Watchers", f"{data.get('subscribers_count', 0):,}")
     col4.metric("Open Issues", f"{data.get('open_issues_count', 0):,}")
 
     st.divider()
-
     st.subheader("Repository Overview")
 
     details_col1, details_col2 = st.columns(2)
@@ -63,12 +67,13 @@ def display_repository(
         st.markdown("**Repository Information**")
         st.write(f"Created: {data.get('created_at', 'Unknown')}")
         st.write(f"Last updated: {data.get('updated_at', 'Unknown')}")
-        st.write(f"License: {(data.get('license') or {}).get('name', 'Not specified')}")
+        st.write(
+            f"License: {(data.get('license') or {}).get('name', 'Not specified')}"
+        )
         st.write(f"Archived: {'Yes' if data.get('archived') else 'No'}")
         st.write(f"Repository size: {data.get('size', 0):,} KB")
 
     st.divider()
-
     st.subheader("Programming Language Analytics")
 
     distribution = calculate_language_distribution(languages)
@@ -76,62 +81,139 @@ def display_repository(
 
     if not distribution:
         st.info("No programming language statistics available.")
-        return
+    else:
+        language_col1, language_col2 = st.columns(2)
+        language_col1.metric("Languages Detected", len(distribution))
+        language_col2.metric("Total Language Bytes", f"{total_bytes:,}")
 
-    language_col1, language_col2 = st.columns(2)
+        chart_col1, chart_col2 = st.columns(2)
 
-    language_col1.metric("Languages Detected", len(distribution))
-    language_col2.metric(
-        "Total Language Bytes",
-        f"{total_bytes:,}",
+        with chart_col1:
+            st.markdown("**Language Distribution**")
+            pie_chart = px.pie(
+                distribution,
+                names="language",
+                values="bytes",
+                hole=0.45,
+            )
+            pie_chart.update_traces(textinfo="percent+label")
+            st.plotly_chart(pie_chart, width="stretch")
+
+        with chart_col2:
+            st.markdown("**Language Composition**")
+            bar_chart = px.bar(
+                distribution,
+                x="language",
+                y="percentage",
+                labels={
+                    "language": "Programming Language",
+                    "percentage": "Percentage (%)",
+                },
+            )
+            st.plotly_chart(bar_chart, width="stretch")
+
+        st.markdown("**Language Breakdown**")
+        st.dataframe(
+            distribution,
+            width="stretch",
+            hide_index=True,
+        )
+
+    st.divider()
+    st.subheader("Commit Activity")
+
+    activity = analyze_commit_activity(commits)
+
+    commit_col1, commit_col2, commit_col3 = st.columns(3)
+    commit_col1.metric("Analyzed Commits", activity["total_commits"])
+    commit_col2.metric("Active Days", len(activity["daily_activity"]))
+    commit_col3.metric(
+        "Avg. Commits / Active Day",
+        activity["average_commits_per_active_day"],
     )
 
-    chart_col1, chart_col2 = st.columns(2)
+    st.caption(
+        "Commit analytics use up to 500 recent commits. "
+        "Only commits with valid author dates are counted."
+    )
 
-    with chart_col1:
-        st.markdown("**Language Distribution**")
+    if activity["daily_activity"]:
+        daily_col, monthly_col = st.columns(2)
 
-        pie_chart = px.pie(
-            distribution,
-            names="language",
-            values="bytes",
-            hole=0.45,
+        with daily_col:
+            st.markdown("**Daily Commit Activity**")
+            daily_chart = px.line(
+                activity["daily_activity"],
+                x="date",
+                y="commits",
+                markers=True,
+                labels={"date": "Date", "commits": "Commits"},
+            )
+            st.plotly_chart(daily_chart, width="stretch")
+
+        with monthly_col:
+            st.markdown("**Monthly Commit Activity**")
+            monthly_chart = px.bar(
+                activity["monthly_activity"],
+                x="month",
+                y="commits",
+                labels={"month": "Month", "commits": "Commits"},
+            )
+            st.plotly_chart(monthly_chart, width="stretch")
+    else:
+        st.info("No valid commit activity is available.")
+
+    st.divider()
+    st.subheader("Contributor Insights")
+
+    contributor_data = analyze_contributors(contributors)
+
+    contributor_col1, contributor_col2 = st.columns(2)
+    contributor_col1.metric(
+        "Contributors",
+        contributor_data["total_contributors"],
+    )
+    contributor_col2.metric(
+        "Total Contributions",
+        f"{contributor_data['total_contributions']:,}",
+    )
+
+    st.caption(
+        "Contributor statistics are GitHub's contribution counts, "
+        "limited to the retrieved contributor pages."
+    )
+
+    if contributor_data["rankings"]:
+        rankings = contributor_data["rankings"]
+
+        st.markdown("**Top Contributors**")
+        st.dataframe(
+            [
+                {
+                    "Rank": index,
+                    "Contributor": item["login"],
+                    "Contributions": item["contributions"],
+                    "Share (%)": item["percentage"],
+                }
+                for index, item in enumerate(rankings, start=1)
+            ],
+            width="stretch",
+            hide_index=True,
         )
 
-        pie_chart.update_traces(
-            textinfo="percent+label",
-        )
-
-        st.plotly_chart(
-            pie_chart,
-            use_container_width=True,
-        )
-
-    with chart_col2:
-        st.markdown("**Language Composition**")
-
-        bar_chart = px.bar(
-            distribution,
-            x="language",
-            y="percentage",
+        contributor_chart = px.bar(
+            rankings[:10],
+            x="login",
+            y="contributions",
             labels={
-                "language": "Programming Language",
-                "percentage": "Percentage (%)",
+                "login": "Contributor",
+                "contributions": "Contributions",
             },
+            title="Top 10 Contributors",
         )
-
-        st.plotly_chart(
-            bar_chart,
-            use_container_width=True,
-        )
-
-    st.markdown("**Language Breakdown**")
-
-    st.dataframe(
-        distribution,
-        use_container_width=True,
-        hide_index=True,
-    )
+        st.plotly_chart(contributor_chart, width="stretch")
+    else:
+        st.info("No contributor statistics available.")
 
 
 def main() -> None:
@@ -139,7 +221,6 @@ def main() -> None:
         st.title("🔍 Repository Analyzer")
         st.caption("Repository intelligence dashboard")
         st.divider()
-
         st.subheader("Configuration")
 
         if settings.github_token:
@@ -173,43 +254,45 @@ def main() -> None:
         type="primary",
         disabled=not repository_url.strip(),
     ):
-        st.session_state.pop("repository_data", None)
-        st.session_state.pop("repository_languages", None)
+        for key in (
+            "repository_data",
+            "repository_languages",
+            "repository_commits",
+            "repository_contributors",
+        ):
+            st.session_state.pop(key, None)
 
         try:
             with st.spinner("Analyzing repository..."):
                 repository_data = analyze_repository(repository_url)
-
                 language_data = analyze_repository_languages(repository_url)
+                commit_data = analyze_repository_commits(repository_url)
+                contributor_data = analyze_repository_contributors(repository_url)
 
             st.session_state["repository_data"] = repository_data
             st.session_state["repository_languages"] = language_data
+            st.session_state["repository_commits"] = commit_data
+            st.session_state["repository_contributors"] = contributor_data
 
         except InvalidRepositoryURLError as exc:
             st.error(str(exc))
-
         except RepositoryNotFoundError as exc:
             st.error(str(exc))
-
         except GitHubAuthenticationError as exc:
             st.error(str(exc))
-
         except RateLimitExceededError as exc:
             st.warning(str(exc))
-
         except GitHubAPIError as exc:
             st.error(str(exc))
 
     repository_data = st.session_state.get("repository_data")
-    repository_languages = st.session_state.get(
-        "repository_languages",
-        {},
-    )
 
     if repository_data:
         display_repository(
             repository_data,
-            repository_languages,
+            st.session_state.get("repository_languages", {}),
+            st.session_state.get("repository_commits", []),
+            st.session_state.get("repository_contributors", []),
         )
 
 
