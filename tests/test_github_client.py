@@ -416,3 +416,286 @@ def test_get_contributors_invalid_arguments():
 
     with pytest.raises(ValueError):
         client.get_contributors("owner", "repo", max_pages=0)
+
+# M-5-Tests
+def make_issue(number, title="Test issue"):
+    return {
+        "number": number,
+        "title": title,
+        "state": "open",
+        "html_url": f"https://github.com/owner/repo/issues/{number}",
+    }
+
+
+def make_pull_request(number, title="Test PR"):
+    return {
+        "number": number,
+        "title": title,
+        "state": "open",
+        "html_url": f"https://github.com/owner/repo/pull/{number}",
+    }
+
+
+@pytest.mark.parametrize(
+    ("method_name", "endpoint", "factory"),
+    [
+        ("get_issues", "issues", make_issue),
+        ("get_pull_requests", "pulls", make_pull_request),
+    ],
+)
+def test_get_issues_and_pull_requests_success(
+    method_name,
+    endpoint,
+    factory,
+):
+    session = Mock()
+    session.get.return_value = make_response(
+        data=[factory(1), factory(2)]
+    )
+
+    client = GitHubClient(session=session)
+    method = getattr(client, method_name)
+
+    result = method("owner", "repo")
+
+    assert len(result) == 2
+    assert result[0]["number"] == 1
+
+    session.get.assert_called_once_with(
+        f"https://api.github.com/repos/owner/repo/{endpoint}",
+        headers=client.headers,
+        timeout=15,
+        params={"per_page": 100, "page": 1, "state": "all"},
+    )
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    ["get_issues", "get_pull_requests"],
+)
+def test_issue_endpoints_pagination(method_name):
+    session = Mock()
+
+    session.get.side_effect = [
+        make_response(
+            data=[make_issue(i) for i in range(100)]
+        ),
+        make_response(data=[make_issue(101)]),
+    ]
+
+    client = GitHubClient(session=session)
+    result = getattr(client, method_name)("owner", "repo")
+
+    assert len(result) == 101
+    assert session.get.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    ["get_issues", "get_pull_requests"],
+)
+def test_issue_endpoints_state_filter(method_name):
+    session = Mock()
+    session.get.return_value = make_response(data=[])
+
+    client = GitHubClient(session=session)
+
+    getattr(client, method_name)(
+        "owner",
+        "repo",
+        state="closed",
+    )
+
+    assert session.get.call_args.kwargs["params"]["state"] == "closed"
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    ["get_issues", "get_pull_requests"],
+)
+def test_issue_endpoints_invalid_arguments(method_name):
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        getattr(client, method_name)("", "repo")
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    ["get_issues", "get_pull_requests"],
+)
+def test_issue_endpoints_invalid_state(method_name):
+    client = GitHubClient()
+
+    with pytest.raises(ValueError, match="State"):
+        getattr(client, method_name)(
+            "owner",
+            "repo",
+            state="invalid",
+        )
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    ["get_issues", "get_pull_requests"],
+)
+def test_issue_endpoints_invalid_page_limit(method_name):
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        getattr(client, method_name)(
+            "owner",
+            "repo",
+            max_pages=MAX_ANALYTICS_PAGES + 1,
+        )
+
+
+def test_issue_endpoint_invalid_response():
+    session = Mock()
+    session.get.return_value = make_response(data={})
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Unexpected issue response"):
+        client.get_issues("owner", "repo")
+
+
+def test_issue_endpoint_invalid_entry():
+    session = Mock()
+    session.get.return_value = make_response(data=["invalid"])
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Invalid issue data"):
+        client.get_issues("owner", "repo")
+
+
+def test_get_contents_root():
+    session = Mock()
+    session.get.return_value = make_response(
+        data=[
+            {
+                "name": "src",
+                "path": "src",
+                "type": "dir",
+            },
+            {
+                "name": "README.md",
+                "path": "README.md",
+                "type": "file",
+            },
+        ]
+    )
+
+    client = GitHubClient(session=session)
+    result = client.get_contents("owner", "repo")
+
+    assert len(result) == 2
+    assert result[0]["name"] == "src"
+    assert session.get.call_args.args[0] == (
+        "https://api.github.com/repos/owner/repo/contents"
+    )
+
+
+def test_get_contents_nested_path():
+    session = Mock()
+    session.get.return_value = make_response(
+        data=[
+            {
+                "name": "main.py",
+                "path": "src/main.py",
+                "type": "file",
+            }
+        ]
+    )
+
+    client = GitHubClient(session=session)
+    result = client.get_contents("owner", "repo", "src")
+
+    assert result[0]["path"] == "src/main.py"
+    assert session.get.call_args.args[0].endswith("/contents/src")
+
+
+def test_get_contents_single_file():
+    session = Mock()
+    session.get.return_value = make_response(
+        data={
+            "name": "main.py",
+            "path": "src/main.py",
+            "type": "file",
+        }
+    )
+
+    client = GitHubClient(session=session)
+    result = client.get_contents(
+        "owner",
+        "repo",
+        "src/main.py",
+    )
+
+    assert result["name"] == "main.py"
+
+
+def test_get_contents_invalid_response():
+    session = Mock()
+    session.get.return_value = make_response(data="invalid")
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Unexpected repository contents"):
+        client.get_contents("owner", "repo")
+
+
+def test_get_readme_success():
+    session = Mock()
+    session.get.return_value = make_response(
+        data={
+            "name": "README.md",
+            "content": "SGVsbG8gV29ybGQ=",
+            "encoding": "base64",
+            "type": "file",
+        }
+    )
+
+    client = GitHubClient(session=session)
+    result = client.get_readme("owner", "repo")
+
+    assert result["name"] == "README.md"
+    assert result["content"] == "SGVsbG8gV29ybGQ="
+    assert session.get.call_args.args[0].endswith("/readme")
+
+
+def test_get_readme_invalid_response():
+    session = Mock()
+    session.get.return_value = make_response(data=[])
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="Unexpected README"):
+        client.get_readme("owner", "repo")
+
+
+def test_get_readme_missing_content():
+    session = Mock()
+    session.get.return_value = make_response(
+        data={"name": "README.md"}
+    )
+
+    client = GitHubClient(session=session)
+
+    with pytest.raises(GitHubAPIError, match="README content"):
+        client.get_readme("owner", "repo")
+
+
+def test_get_readme_invalid_arguments():
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        client.get_readme("", "repo")
+
+
+def test_get_contents_invalid_arguments():
+    client = GitHubClient()
+
+    with pytest.raises(ValueError):
+        client.get_contents("", "repo")

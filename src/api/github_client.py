@@ -44,7 +44,7 @@ class GitHubClient:
     def _get_json(
         self,
         url: str,
-        params: dict[str, int] | None = None,
+        params: dict[str, str | int] | None = None,
     ) -> Any:
         try:
             if params is None:
@@ -207,3 +207,134 @@ class GitHubClient:
                 break
 
         return contributors
+
+    def _get_paginated_items(
+        self,
+        url: str,
+        resource_name: str,
+        state: str = "all",
+        max_pages: int = MAX_ANALYTICS_PAGES,
+    ) -> list[dict[str, Any]]:
+        if not 1 <= max_pages <= MAX_ANALYTICS_PAGES:
+            raise ValueError(
+                f"max_pages must be between 1 and {MAX_ANALYTICS_PAGES}."
+            )
+
+        if state not in {"open", "closed", "all"}:
+            raise ValueError("State must be open, closed, or all.")
+
+        items: list[dict[str, Any]] = []
+
+        for page in range(1, max_pages + 1):
+            data = self._get_json(
+                url,
+                params={
+                    "per_page": PER_PAGE,
+                    "page": page,
+                    "state": state,
+                },
+            )
+
+            if not isinstance(data, list):
+                raise GitHubAPIError(
+                    f"Unexpected {resource_name} response format."
+                )
+
+            if any(not isinstance(item, dict) for item in data):
+                raise GitHubAPIError(
+                    f"Invalid {resource_name} data returned by GitHub."
+                )
+
+            items.extend(data)
+
+            if len(data) < PER_PAGE:
+                break
+
+        return items
+
+    def get_issues(
+        self,
+        owner: str,
+        repository: str,
+        state: str = "all",
+        max_pages: int = MAX_ANALYTICS_PAGES,
+    ) -> list[dict[str, Any]]:
+        if not owner or not repository:
+            raise ValueError("Owner and repository are required.")
+
+        url = f"{GITHUB_API_URL}/repos/{owner}/{repository}/issues"
+
+        return self._get_paginated_items(
+            url,
+            "issue",
+            state,
+            max_pages,
+        )
+
+    def get_pull_requests(
+        self,
+        owner: str,
+        repository: str,
+        state: str = "all",
+        max_pages: int = MAX_ANALYTICS_PAGES,
+    ) -> list[dict[str, Any]]:
+        if not owner or not repository:
+            raise ValueError("Owner and repository are required.")
+
+        url = f"{GITHUB_API_URL}/repos/{owner}/{repository}/pulls"
+
+        return self._get_paginated_items(
+            url,
+            "pull request",
+            state,
+            max_pages,
+        )
+
+    def get_contents(
+        self,
+        owner: str,
+        repository: str,
+        path: str = "",
+    ) -> list[dict[str, Any]] | dict[str, Any]:
+        if not owner or not repository:
+            raise ValueError("Owner and repository are required.")
+
+        from urllib.parse import quote
+
+        encoded_path = quote(path.strip("/"), safe="/")
+        url = f"{GITHUB_API_URL}/repos/{owner}/{repository}/contents"
+
+        if encoded_path:
+            url = f"{url}/{encoded_path}"
+
+        data = self._get_json(url)
+
+        if isinstance(data, list):
+            if any(not isinstance(item, dict) for item in data):
+                raise GitHubAPIError("Invalid repository contents returned.")
+
+            return data
+
+        if isinstance(data, dict):
+            return data
+
+        raise GitHubAPIError("Unexpected repository contents response format.")
+
+    def get_readme(
+        self,
+        owner: str,
+        repository: str,
+    ) -> dict[str, Any]:
+        if not owner or not repository:
+            raise ValueError("Owner and repository are required.")
+
+        url = f"{GITHUB_API_URL}/repos/{owner}/{repository}/readme"
+        data = self._get_json(url)
+
+        if not isinstance(data, dict):
+            raise GitHubAPIError("Unexpected README response format.")
+
+        if not isinstance(data.get("content"), str):
+            raise GitHubAPIError("README content is missing or invalid.")
+
+        return data
